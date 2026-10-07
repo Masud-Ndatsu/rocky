@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# rocky — personal dev assistant. Commands live in <repo>/commands/<name>.sh
+# A command file's "# desc: ..." line is shown in `rocky help`.
+set -euo pipefail
+SELF="$(readlink -f "${BASH_SOURCE[0]}")"   # resolves the ~/.local/bin symlink
+DIR="${ROCKY_HOME:-$(dirname "$(dirname "$SELF")")}/commands"
+
+help() {
+  echo "rocky — your dev assistant"
+  echo
+  echo "Usage: rocky <command> [args]"
+  echo
+  echo "Commands:"
+  for f in "$DIR"/*.sh; do
+    [ -e "$f" ] || continue
+    n=$(basename "$f" .sh)
+    d=$(grep -m1 '^# desc:' "$f" | sed 's/^# desc: *//')
+    printf "  %-12s %s\n" "$n" "$d"
+  done
+  echo
+  echo "Aliases: np, newproject -> new · ls, projects -> list"
+  echo "Run 'rocky <command> --help' for command help."
+}
+
+cmd="${1:-help}"; [ $# -eq 0 ] || shift
+case "$cmd" in
+  help|-h|--help) help; exit 0 ;;
+  newproject|newproj|np) cmd=new ;;
+  ls|projects)    cmd=list ;;
+esac
+
+file="$DIR/$cmd.sh"
+if [ ! -f "$file" ]; then
+  echo "rocky: unknown command '$cmd'" >&2
+  echo >&2; help >&2; exit 1
+fi
+exec bash "$file" "$@"
