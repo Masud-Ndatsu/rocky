@@ -1,27 +1,39 @@
 # rocky
 
-Personal dev assistant: `rocky <command>`.
+Personal dev assistant: `rocky <command>`. Python 3.14, stdlib only (uses `fzf` for menus).
 
 | Command | What it does |
 |---|---|
-| `rocky new` | create a project: monolith, monorepo or microservices (interactive when run with no args) |
+| `rocky new` | create a project: monolith, monorepo or microservices (menus when run with no args) |
 | `rocky list [category]` | list projects under `~/projects` with last commit date |
 | `rocky open [name]` | open a project in VS Code (`rocky open bliz-api`, or pick with fzf) |
 | `rocky doctor` | check the dev toolchain |
+| `rocky help [command]` | help |
 
-Aliases: `np`, `newproject` → `new`; `ls`, `projects` → `list`.
+Aliases: `np`, `newproject`, `newproj` → `new`; `ls`, `projects` → `list`.
 
 ## Install
 
 ```bash
-./install.sh     # symlinks bin/rocky into ~/.local/bin
+uv tool install --editable .     # puts `rocky` in ~/.local/bin; edits apply immediately
+```
+
+## Develop
+
+```bash
+uv run pytest            # tests (scratch dirs only; never touches ~/projects)
+uv run ruff check . && uv run ruff format .
 ```
 
 ## Add a command
 
-Drop `commands/<name>.sh` in this repo. Its `# desc: ...` line shows up in `rocky help`.
+Create `src/rocky/commands/<name>.py` defining `NAME`, `HELP`, optional `ALIASES`,
+`add_arguments(parser)` and `run(args) -> int`. It is discovered automatically.
 
-## Notes
+## Layout
 
-- `PROJECTS_ROOT` overrides `~/projects` (used for scratch tests).
-- Generated projects always ignore `.env` and keep `.env.example`.
+- `cli.py` dispatcher · `util.py` helpers (fzf, subprocess, paths)
+- `spec.py` what to build + validation · `scaffold.py` templates and builders
+- `commands/` one module per command
+
+`PROJECTS_ROOT` overrides `~/projects`. Generated projects always ignore `.env` and keep `.env.example`.
