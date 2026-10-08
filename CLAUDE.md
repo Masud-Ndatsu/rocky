@@ -7,6 +7,9 @@ Python 3.14 CLI (uv, src layout, stdlib only). `cli.py` auto-discovers `commands
 Shared, non-command modules: `projects.py` (find/resolve projects; supports `category/group/name`, a group being a non-project folder holding projects), `todos.py`
 (TODO.md parsing/editing). Files in `commands/` must all define NAME/run, so helpers live outside.
 
+Extra project roots live in `~/.config/rocky/config.toml` (`roots = [...]`, `$ROCKY_CONFIG` overrides;
+tests point it at a scratch file). Projects under `/mnt/` open in Windows VS Code via `open_in_code`.
+
 ## Commands
 - Tests: `uv run pytest` (always uses a scratch PROJECTS_ROOT)
 - Lint/format: `uv run ruff check . && uv run ruff format .`

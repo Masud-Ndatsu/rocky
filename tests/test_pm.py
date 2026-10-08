@@ -244,3 +244,44 @@ def test_new_in_group(projects_root, capsys):
     (projects_root / "work" / "app" / "package.json").write_text("{}")
     assert main(["new", "y", "-c", "work", "-g", "app", "-t", "go", "--no-code"]) == 1
     assert "is a project" in capsys.readouterr().err
+
+
+def test_extra_roots(projects_root, tmp_path, capsys, monkeypatch):
+    from rocky import projects
+
+    other = tmp_path / "winprojects"
+    (other / "clients" / "spectra").mkdir(parents=True)
+    (other / "clients" / "spectra" / "package.json").write_text("{}")
+    (projects_root / "work" / "api").mkdir(parents=True)
+
+    assert main(["root"]) == 0
+    assert projects.all_projects() == ["work/api"]
+
+    assert main(["root", "add", str(other)]) == 0
+    assert "1 project(s)" in capsys.readouterr().out
+    assert projects.all_projects() == ["clients/spectra", "work/api"]
+    assert projects.find("spectra") == other / "clients" / "spectra"
+    assert projects.label(other / "clients" / "spectra") == "clients/spectra"
+
+    monkeypatch.chdir(other / "clients" / "spectra")
+    assert projects.current() == other / "clients" / "spectra"
+    assert main(["todo", "add", "ship it"]) == 0
+    assert (other / "clients" / "spectra" / "TODO.md").exists()
+    assert main(["list", "clients"]) == 0
+    assert "spectra" in capsys.readouterr().out
+
+    assert main(["root", "add", str(other)]) == 1  # already added
+    assert main(["root", "rm", str(other)]) == 0
+    assert projects.all_projects() == ["work/api"]
+    assert main(["root", "rm", str(other)]) == 1
+
+
+def test_extra_root_label_clash(projects_root, tmp_path):
+    from rocky import projects
+    from rocky.util import save_extra_roots
+
+    other = tmp_path / "win"
+    for base in (projects_root, other):
+        (base / "work" / "app").mkdir(parents=True)
+    save_extra_roots([other])
+    assert projects.all_projects() == ["win/work/app", "work/app"]

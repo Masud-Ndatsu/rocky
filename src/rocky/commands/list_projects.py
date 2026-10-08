@@ -5,8 +5,8 @@ from __future__ import annotations
 import argparse
 import subprocess
 
-from rocky.projects import project_paths
-from rocky.util import CATEGORIES, projects_root
+from rocky.projects import all_projects, path_of
+from rocky.util import CATEGORIES, paint, projects_root
 
 NAME = "list"
 ALIASES = ("ls", "projects")
@@ -30,10 +30,10 @@ def last_commit(path) -> str:
 
 
 def run(args: argparse.Namespace) -> int:
-    root = projects_root()
+    main_root = projects_root()
     shown: set[str] = set()
-    for path in project_paths():
-        category, *middle = path.relative_to(root).parts[:-1]
+    for label in all_projects():
+        category, *middle, name = label.split("/")
         if args.category and category != args.category:
             continue
         if category not in shown:
@@ -46,5 +46,7 @@ def run(args: argparse.Namespace) -> int:
                 shown.add(group)
                 print(f"  {middle[0]}/")
             indent = "    "
-        print(f"{indent}{path.name:<{36 - len(indent)}} {last_commit(path)}")
+        path = path_of(label)
+        where = "" if path.is_relative_to(main_root) else paint(f"  {path}", "2")
+        print(f"{indent}{name:<{36 - len(indent)}} {last_commit(path)}{where}")
     return 0

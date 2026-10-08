@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import argparse
 
-from rocky.projects import all_projects, resolve
-from rocky.util import RockyError, have, is_interactive, pick, projects_root
-from rocky.util import run as sh
+from rocky.projects import all_projects, path_of, resolve
+from rocky.util import RockyError, is_interactive, open_in_code, pick, projects_root
 
 NAME = "open"
 HELP = "open a project in VS Code (rocky open <name>, or no name to pick with fzf)"
@@ -35,8 +34,6 @@ def run(args: argparse.Namespace) -> int:
             return 0
         choice = picked[0]
 
-    if not have("code"):
-        raise RockyError("VS Code 'code' command not found")
     print(f"opening {choice}")
-    sh(["code", projects_root() / choice])
+    open_in_code(path_of(choice))
     return 0

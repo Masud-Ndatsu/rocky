@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tomllib
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
@@ -19,6 +20,49 @@ class RockyError(Exception):
 def projects_root() -> Path:
     """~/projects, or $PROJECTS_ROOT (used for scratch tests)."""
     return Path(os.environ.get("PROJECTS_ROOT") or Path.home() / "projects")
+
+
+def config_path() -> Path:
+    """~/.config/rocky/config.toml, or $ROCKY_CONFIG (used for scratch tests)."""
+    return Path(os.environ.get("ROCKY_CONFIG") or Path.home() / ".config" / "rocky" / "config.toml")
+
+
+def extra_roots() -> list[Path]:
+    """Additional project roots from the config file (same category/[group/]name layout)."""
+    path = config_path()
+    if not path.exists():
+        return []
+    try:
+        roots = tomllib.loads(path.read_text()).get("roots", [])
+    except tomllib.TOMLDecodeError as exc:
+        raise RockyError(f"bad config {path}: {exc}") from exc
+    return [Path(r).expanduser() for r in roots]
+
+
+def save_extra_roots(roots: Sequence[Path]) -> None:
+    path = config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    items = "".join(f'    "{r}",\n' for r in roots)
+    path.write_text(f"roots = [\n{items}]\n" if roots else "roots = []\n")
+
+
+def project_roots() -> list[Path]:
+    """The main root first, then configured extra roots that exist."""
+    roots = [projects_root()]
+    for root in extra_roots():
+        if root.is_dir() and root not in roots:
+            roots.append(root)
+    return roots
+
+
+def open_in_code(path: Path) -> None:
+    """Open `path` in VS Code. Folders on the Windows drives open in Windows VS Code."""
+    if str(path).startswith("/mnt/") and have("powershell.exe") and have("wslpath"):
+        win = run(["wslpath", "-w", path], capture=True).stdout.strip()
+        run(["powershell.exe", "-NoProfile", "-Command", "code", win])
+    else:
+        require("code")
+        run(["code", path])
 
 
 def info(message: str) -> None:

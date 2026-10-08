@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from rocky.util import RockyError, projects_root
+from rocky.util import RockyError, project_roots, projects_root
 
 MARKERS = ("package.json", "pyproject.toml", "go.mod", "Cargo.toml", "compose.yaml")
 
@@ -17,12 +17,7 @@ def is_project(path: Path) -> bool:
     return (path / ".git").exists() or any((path / marker).exists() for marker in MARKERS)
 
 
-def project_paths() -> list[Path]:
-    """Every project. Layout: <category>/<project>, or <category>/<group>/<project> where a
-    group is a folder that is not itself a project but contains some."""
-    root = projects_root()
-    if not root.is_dir():
-        return []
+def _scan(root: Path) -> list[Path]:
     found = []
     for category in _subdirs(root):
         for entry in _subdirs(category):
@@ -31,10 +26,36 @@ def project_paths() -> list[Path]:
     return found
 
 
+def project_paths() -> list[Path]:
+    """Every project under every root. Layout: <category>/<project>, or
+    <category>/<group>/<project> where a group is a folder that is not itself a project but
+    contains some."""
+    found = []
+    for root in project_roots():
+        if root.is_dir():
+            found += _scan(root)
+    return found
+
+
+def _labels() -> dict[str, Path]:
+    """label -> path. Labels are relative to the root; a clash gets the root's name prefixed."""
+    labels: dict[str, Path] = {}
+    for root in project_roots():
+        for path in _scan(root) if root.is_dir() else []:
+            name = path.relative_to(root).as_posix()
+            if name in labels:
+                name = f"{root.name}/{name}"
+            labels[name] = path
+    return labels
+
+
 def all_projects() -> list[str]:
     """Every project as "category/name" or "category/group/name", sorted."""
-    root = projects_root()
-    return sorted(p.relative_to(root).as_posix() for p in project_paths())
+    return sorted(_labels())
+
+
+def path_of(label_: str) -> Path:
+    return _labels()[label_]
 
 
 def resolve(query: str, projects: list[str]) -> list[str]:
@@ -59,7 +80,10 @@ def current() -> Path | None:
 
 
 def label(path: Path) -> str:
-    return path.relative_to(projects_root()).as_posix()
+    for name, found in _labels().items():
+        if found == path:
+            return name
+    return path.name
 
 
 def find(query: str | None) -> Path:
@@ -75,11 +99,11 @@ def find(query: str | None) -> Path:
     if len(candidates) > 1:
         lines = "\n".join(f"  {c}" for c in candidates)
         raise RockyError(f"several matches; pass category/name:\n{lines}")
-    return projects_root() / candidates[0]
+    return path_of(candidates[0])
 
 
 def groups(category: str) -> list[str]:
-    """Existing groups in a category (folders that hold projects but are not one)."""
+    """Existing groups in a category of the main root (where `rocky new` creates things)."""
     base = projects_root() / category
     if not base.is_dir():
         return []
