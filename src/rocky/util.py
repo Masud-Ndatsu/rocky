@@ -49,6 +49,19 @@ def run(
         raise RockyError(f"command failed ({exc.returncode}): {' '.join(map(str, cmd))}") from exc
 
 
+def git(path: Path, *args: str) -> str | None:
+    """stdout of `git -C path args`, or None if git fails (not a repo, no upstream, ...)."""
+    result = subprocess.run(
+        ["git", "-C", str(path), *args], capture_output=True, text=True, check=False
+    )
+    return result.stdout if result.returncode == 0 else None
+
+
+def paint(text: str, code: str) -> str:
+    """Wrap `text` in an ANSI colour (e.g. "31" red, "33" yellow, "2" dim) when on a terminal."""
+    return f"\033[{code}m{text}\033[0m" if sys.stdout.isatty() else text
+
+
 def is_interactive() -> bool:
     return sys.stdin.isatty() and sys.stdout.isatty()
 

@@ -8,6 +8,9 @@ Personal dev assistant: `rocky <command>`. Python 3.14, stdlib only (uses `fzf` 
 | `rocky list [category]` | list projects under `~/projects` with last commit date |
 | `rocky open [name]` | open a project in VS Code (`rocky open bliz-api`, or pick with fzf) |
 | `rocky doctor` | check the dev toolchain |
+| `rocky status [project]` | git + todo state of every project (`-d` = only ones needing attention) |
+| `rocky todo [add\|done\|rm ...]` | per-project checklist in `TODO.md` (`-p` to pick a project) |
+| `rocky audit [project]` | find committed secrets (incl. history), missing `.gitignore` rules, missing lockfiles; exit 1 on serious findings |
 | `rocky help [command]` | help |
 
 Aliases: `np`, `newproject`, `newproj` → `new`; `ls`, `projects` → `list`.

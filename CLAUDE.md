@@ -4,6 +4,9 @@ Python 3.14 CLI (uv, src layout, stdlib only). `cli.py` auto-discovers `commands
 (each defines NAME, HELP, optional ALIASES, add_arguments, run). Scaffolding lives in `spec.py`
 (validation) and `scaffold.py` (templates/builders; config generators are pure functions).
 
+Shared, non-command modules: `projects.py` (find/resolve projects, current project), `todos.py`
+(TODO.md parsing/editing). Files in `commands/` must all define NAME/run, so helpers live outside.
+
 ## Commands
 - Tests: `uv run pytest` (always uses a scratch PROJECTS_ROOT)
 - Lint/format: `uv run ruff check . && uv run ruff format .`
