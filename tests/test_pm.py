@@ -221,3 +221,26 @@ def test_grouped_projects(projects_root, capsys, monkeypatch):
     assert main(["list", "work"]) == 0
     out = capsys.readouterr().out
     assert "  Intera/\n    intera-api" in out and "\n  solo" in out
+
+
+def test_new_in_group(projects_root, capsys):
+    from rocky.spec import Spec
+
+    (projects_root / "work" / "Intera" / "intera-api").mkdir(parents=True)
+    (projects_root / "work" / "Intera" / "intera-api" / "package.json").write_text("{}")
+    spec = Spec(name="intera-crm", category="work", group="Intera", stack="go")
+    assert spec.dir == projects_root / "work" / "Intera" / "intera-crm"
+    spec.validate()
+    assert main(["new", "intera-crm", "-c", "work", "-g", "Intera", "-t", "go", "--no-code"]) == 0
+    assert (projects_root / "work" / "Intera" / "intera-crm" / "main.go").exists()
+    from rocky import projects
+
+    assert "work/Intera/intera-crm" in projects.all_projects()
+
+    assert projects.groups("work") == ["Intera"]
+    # a project can't act as a group; bad names are rejected
+    assert main(["new", "x", "-c", "work", "-g", "Intera/intera-api", "--no-code"]) == 1
+    (projects_root / "work" / "app").mkdir()
+    (projects_root / "work" / "app" / "package.json").write_text("{}")
+    assert main(["new", "y", "-c", "work", "-g", "app", "-t", "go", "--no-code"]) == 1
+    assert "is a project" in capsys.readouterr().err

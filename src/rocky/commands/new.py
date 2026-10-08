@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 
-from rocky import scaffold
+from rocky import projects, scaffold
 from rocky.spec import ARCHS, PMS, Spec, split_csv
 from rocky.util import CATEGORIES, RockyError, have, info, is_interactive, pick, require
 from rocky.util import run as sh
@@ -24,6 +24,7 @@ examples:
   rocky new                          interactive menus
   rocky new my-app
   rocky new shop -a monorepo --apps web,api,worker --pg --redis
+  rocky new intera-crm -c work -g Intera --pg     work/Intera/intera-crm
   rocky new platform -c work -a microservices -t go --services auth,orders --pg --gh
 """
 
@@ -32,6 +33,9 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.epilog = EPILOG
     parser.add_argument("name", nargs="?", help="kebab-case project name (omit for menus)")
     parser.add_argument("-c", "--category", choices=CATEGORIES, help="default: personal")
+    parser.add_argument(
+        "-g", "--group", help="put it in a group folder: <category>/<group>/<name> (e.g. Intera)"
+    )
     parser.add_argument("-a", "--arch", choices=ARCHS, help="default: monolith")
     parser.add_argument("-t", "--type", dest="stack", help="stack: next api py go")
     parser.add_argument("--pm", choices=PMS, help="package manager (monolith next/api only)")
@@ -64,6 +68,7 @@ def choose(prompt: str, options: list[str]) -> str:
 def build_spec(args: argparse.Namespace) -> Spec:
     name, category, arch, stack = args.name, args.category, args.arch, args.stack
     pm, apps, services = args.pm, args.apps, args.services
+    group = args.group
     pg, redis, gh, git, open_code = args.pg, args.redis, args.gh, args.git, args.code
 
     if stack == "monorepo":  # legacy: -t monorepo
@@ -77,6 +82,9 @@ def build_spec(args: argparse.Namespace) -> Spec:
             name = input("Project name (kebab-case): ").strip()
         if not category:
             category = choose("category", list(CATEGORIES))
+        if not group and (existing := projects.groups(category or "personal")):
+            picked = choose("group", ["(none)", *existing])
+            group = None if picked == "(none)" else picked
         if not arch:
             arch = choose(
                 "architecture",
@@ -155,6 +163,7 @@ def build_spec(args: argparse.Namespace) -> Spec:
         gh=gh,
         git=git,
         open_code=open_code,
+        group=group,
     )
 
 

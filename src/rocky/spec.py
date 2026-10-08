@@ -6,6 +6,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from rocky.projects import is_project
 from rocky.util import CATEGORIES, RockyError, projects_root
 
 ARCHS = ("monolith", "monorepo", "microservices")
@@ -15,6 +16,7 @@ APPS = ("web", "api", "worker")  # monorepo apps
 PMS = ("pnpm", "npm", "yarn", "bun")
 
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+GROUP_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 
 
 def split_csv(text: str) -> list[str]:
@@ -35,10 +37,12 @@ class Spec:
     gh: bool = False
     git: bool = True
     open_code: bool = True
+    group: str | None = None  # folder between category and project, e.g. work/Intera/<name>
 
     @property
     def dir(self) -> Path:
-        return projects_root() / self.category / self.name
+        base = projects_root() / self.category
+        return base / self.group / self.name if self.group else base / self.name
 
     @property
     def node_pm(self) -> bool:
@@ -50,6 +54,13 @@ class Spec:
             raise RockyError(f"name must be kebab-case (a-z, 0-9, -): '{self.name}'")
         if self.category not in CATEGORIES:
             raise RockyError(f"category must be one of: {' '.join(CATEGORIES)}")
+        if self.group:
+            if not GROUP_RE.match(self.group):
+                raise RockyError(
+                    f"group must be a plain folder name (letters, 0-9, -, _): '{self.group}'"
+                )
+            if is_project(self.dir.parent):
+                raise RockyError(f"{self.dir.parent} is a project, not a group")
         if self.arch not in ARCHS:
             raise RockyError(f"arch must be one of: {' '.join(ARCHS)}")
         if self.pm not in PMS:

@@ -13,7 +13,7 @@ def _subdirs(path: Path) -> list[Path]:
     return sorted(p for p in path.iterdir() if p.is_dir() and p.name[0] != ".")
 
 
-def _is_project(path: Path) -> bool:
+def is_project(path: Path) -> bool:
     return (path / ".git").exists() or any((path / marker).exists() for marker in MARKERS)
 
 
@@ -26,7 +26,7 @@ def project_paths() -> list[Path]:
     found = []
     for category in _subdirs(root):
         for entry in _subdirs(category):
-            members = [] if _is_project(entry) else [m for m in _subdirs(entry) if _is_project(m)]
+            members = [] if is_project(entry) else [m for m in _subdirs(entry) if is_project(m)]
             found += members or [entry]
     return found
 
@@ -76,3 +76,13 @@ def find(query: str | None) -> Path:
         lines = "\n".join(f"  {c}" for c in candidates)
         raise RockyError(f"several matches; pass category/name:\n{lines}")
     return projects_root() / candidates[0]
+
+
+def groups(category: str) -> list[str]:
+    """Existing groups in a category (folders that hold projects but are not one)."""
+    base = projects_root() / category
+    if not base.is_dir():
+        return []
+    return [
+        d.name for d in _subdirs(base) if not is_project(d) and any(map(is_project, _subdirs(d)))
+    ]
