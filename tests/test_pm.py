@@ -182,3 +182,42 @@ def test_audit_exit_code(projects_root, capsys):
     assert "HIGH" in capsys.readouterr().out
     make_repo(projects_root / "work" / "fine", {".gitignore": ".env\n"})
     assert main(["audit", "fine"]) == 0
+
+
+# --- grouped projects ---
+
+
+def test_grouped_projects(projects_root, capsys, monkeypatch):
+    from rocky import projects
+
+    for name in ("intera-api", "intera-web"):
+        (projects_root / "work" / "Intera" / name).mkdir(parents=True)
+        (projects_root / "work" / "Intera" / name / "package.json").write_text("{}")
+    (projects_root / "work" / "Intera" / "notes.md").write_text("x")
+    (projects_root / "work" / "solo").mkdir()  # plain folder, no markers: still a project
+    (projects_root / "work" / "app").mkdir()
+    (projects_root / "work" / "app" / "package.json").write_text("{}")
+    (projects_root / "work" / "app" / "packages" / "ui").mkdir(parents=True)  # not a group
+
+    assert projects.all_projects() == [
+        "work/Intera/intera-api",
+        "work/Intera/intera-web",
+        "work/app",
+        "work/solo",
+    ]
+    names = projects.all_projects()
+    assert projects.resolve("intera-api", names) == ["work/Intera/intera-api"]
+    assert projects.resolve("Intera/intera-web", names) == ["work/Intera/intera-web"]
+    assert projects.resolve("intera", names) == names[:2]
+    assert projects.find("intera-web") == projects_root / "work" / "Intera" / "intera-web"
+
+    monkeypatch.chdir(projects_root / "work" / "Intera" / "intera-api")
+    assert projects.current() == projects_root / "work" / "Intera" / "intera-api"
+    monkeypatch.chdir(projects_root / "work" / "app" / "packages" / "ui")
+    assert projects.current() == projects_root / "work" / "app"
+    monkeypatch.chdir(projects_root / "work" / "Intera")
+    assert projects.current() is None
+
+    assert main(["list", "work"]) == 0
+    out = capsys.readouterr().out
+    assert "  Intera/\n    intera-api" in out and "\n  solo" in out

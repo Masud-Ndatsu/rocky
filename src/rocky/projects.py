@@ -1,4 +1,4 @@
-"""Finding projects under ~/projects/<category>/<name>."""
+"""Finding projects under ~/projects/<category>/<name> or <category>/<group>/<name>."""
 
 from __future__ import annotations
 
@@ -6,26 +6,42 @@ from pathlib import Path
 
 from rocky.util import RockyError, projects_root
 
+MARKERS = ("package.json", "pyproject.toml", "go.mod", "Cargo.toml", "compose.yaml")
 
-def all_projects() -> list[str]:
-    """Every project as "category/name", sorted."""
+
+def _subdirs(path: Path) -> list[Path]:
+    return sorted(p for p in path.iterdir() if p.is_dir() and p.name[0] != ".")
+
+
+def _is_project(path: Path) -> bool:
+    return (path / ".git").exists() or any((path / marker).exists() for marker in MARKERS)
+
+
+def project_paths() -> list[Path]:
+    """Every project. Layout: <category>/<project>, or <category>/<group>/<project> where a
+    group is a folder that is not itself a project but contains some."""
     root = projects_root()
     if not root.is_dir():
         return []
-    return sorted(
-        f"{cat.name}/{proj.name}"
-        for cat in root.iterdir()
-        if cat.is_dir() and cat.name[0] != "."
-        for proj in cat.iterdir()
-        if proj.is_dir() and proj.name[0] != "."
-    )
+    found = []
+    for category in _subdirs(root):
+        for entry in _subdirs(category):
+            members = [] if _is_project(entry) else [m for m in _subdirs(entry) if _is_project(m)]
+            found += members or [entry]
+    return found
+
+
+def all_projects() -> list[str]:
+    """Every project as "category/name" or "category/group/name", sorted."""
+    root = projects_root()
+    return sorted(p.relative_to(root).as_posix() for p in project_paths())
 
 
 def resolve(query: str, projects: list[str]) -> list[str]:
-    """Candidates for `query`: an exact name/category-name match wins, else partial matches."""
+    """Candidates for `query`: an exact match (full path or trailing part) wins, else partial."""
     if not query:
         return projects
-    exact = [p for p in projects if p == query or p.split("/", 1)[1] == query]
+    exact = [p for p in projects if p == query or p.endswith(f"/{query}")]
     if len(exact) == 1:
         return exact
     q = query.lower()
@@ -35,18 +51,15 @@ def resolve(query: str, projects: list[str]) -> list[str]:
 
 def current() -> Path | None:
     """The project containing the working directory, if any."""
-    try:
-        parts = Path.cwd().resolve().relative_to(projects_root().resolve()).parts
-    except ValueError:
-        return None
-    if len(parts) < 2 or parts[0][0] == "." or parts[1][0] == ".":
-        return None
-    path = projects_root() / parts[0] / parts[1]
-    return path if path.is_dir() else None
+    cwd = Path.cwd().resolve()
+    for path in project_paths():
+        if cwd == path.resolve() or path.resolve() in cwd.parents:
+            return path
+    return None
 
 
 def label(path: Path) -> str:
-    return f"{path.parent.name}/{path.name}"
+    return path.relative_to(projects_root()).as_posix()
 
 
 def find(query: str | None) -> Path:

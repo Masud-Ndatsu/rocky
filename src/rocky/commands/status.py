@@ -97,7 +97,7 @@ def run(args: argparse.Namespace) -> int:
         show_one(projects.find(args.project))
         return 0
 
-    paths = [projects_root() / name for name in projects.all_projects()]
+    paths = projects.project_paths()
     rows = []
     for path in paths:
         st, has_remote = inspect(path)

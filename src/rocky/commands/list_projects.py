@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import subprocess
 
+from rocky.projects import project_paths
 from rocky.util import CATEGORIES, projects_root
 
 NAME = "list"
@@ -30,11 +31,20 @@ def last_commit(path) -> str:
 
 def run(args: argparse.Namespace) -> int:
     root = projects_root()
-    for category in [args.category] if args.category else CATEGORIES:
-        folder = root / category
-        if not folder.is_dir():
+    shown: set[str] = set()
+    for path in project_paths():
+        category, *middle = path.relative_to(root).parts[:-1]
+        if args.category and category != args.category:
             continue
-        print(category)
-        for project in sorted(p for p in folder.iterdir() if p.is_dir() and p.name[0] != "."):
-            print(f"  {project.name:<34} {last_commit(project)}")
+        if category not in shown:
+            shown.add(category)
+            print(category)
+        indent = "  "
+        if middle:
+            group = f"{category}/{middle[0]}"
+            if group not in shown:
+                shown.add(group)
+                print(f"  {middle[0]}/")
+            indent = "    "
+        print(f"{indent}{path.name:<{36 - len(indent)}} {last_commit(path)}")
     return 0

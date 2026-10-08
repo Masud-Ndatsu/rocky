@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from rocky import projects
-from rocky.util import git, paint, projects_root
+from rocky.util import git, paint
 
 NAME = "audit"
 HELP = "check projects for committed secrets and hygiene problems"
@@ -97,12 +97,12 @@ def audit_project(path: Path) -> list[Finding]:
 
 def run(args: argparse.Namespace) -> int:
     if args.all:
-        targets = [projects_root() / name for name in projects.all_projects()]
+        targets = projects.project_paths()
     elif args.project:
         targets = [projects.find(args.project)]
     else:
         current = projects.current()
-        targets = [current] if current else [projects_root() / n for n in projects.all_projects()]
+        targets = [current] if current else projects.project_paths()
 
     clean = high = 0
     for path in targets:
