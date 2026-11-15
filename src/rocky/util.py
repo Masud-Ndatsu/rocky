@@ -27,23 +27,42 @@ def config_path() -> Path:
     return Path(os.environ.get("ROCKY_CONFIG") or Path.home() / ".config" / "rocky" / "config.toml")
 
 
-def extra_roots() -> list[Path]:
-    """Additional project roots from the config file (same category/[group/]name layout)."""
+def load_config() -> dict:
     path = config_path()
     if not path.exists():
-        return []
+        return {}
     try:
-        roots = tomllib.loads(path.read_text()).get("roots", [])
+        return tomllib.loads(path.read_text())
     except tomllib.TOMLDecodeError as exc:
         raise RockyError(f"bad config {path}: {exc}") from exc
-    return [Path(r).expanduser() for r in roots]
+
+
+def save_config(roots: Sequence[Path | str], ignore: Sequence[str]) -> None:
+    def array(name: str, values: Sequence[Path | str]) -> str:
+        items = "".join(f'    "{v}",\n' for v in values)
+        return f"{name} = [\n{items}]\n" if values else f"{name} = []\n"
+
+    path = config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(array("roots", roots) + array("ignore", ignore))
+
+
+def extra_roots() -> list[Path]:
+    """Additional project roots from the config file (same category/[group/]name layout)."""
+    return [Path(r).expanduser() for r in load_config().get("roots", [])]
+
+
+def ignored_projects() -> list[str]:
+    """Projects rocky skips: "category/name" labels or bare folder names."""
+    return list(load_config().get("ignore", []))
 
 
 def save_extra_roots(roots: Sequence[Path]) -> None:
-    path = config_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    items = "".join(f'    "{r}",\n' for r in roots)
-    path.write_text(f"roots = [\n{items}]\n" if roots else "roots = []\n")
+    save_config(roots, ignored_projects())
+
+
+def save_ignored(ignore: Sequence[str]) -> None:
+    save_config(extra_roots(), ignore)
 
 
 def project_roots() -> list[Path]:
@@ -93,11 +112,23 @@ def run(
         raise RockyError(f"command failed ({exc.returncode}): {' '.join(map(str, cmd))}") from exc
 
 
-def git(path: Path, *args: str) -> str | None:
-    """stdout of `git -C path args`, or None if git fails (not a repo, no upstream, ...)."""
-    result = subprocess.run(
-        ["git", "-C", str(path), *args], capture_output=True, text=True, check=False
-    )
+class GitTimeout(RockyError):
+    """A git call took longer than its time limit (typically a repo on a slow /mnt drive)."""
+
+
+def git(path: Path, *args: str, timeout: float | None = None) -> str | None:
+    """stdout of `git -C path args`, or None if git fails (not a repo, no upstream, ...).
+    Raises GitTimeout if `timeout` seconds pass."""
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(path), *args],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise GitTimeout(f"git {args[0]} timed out in {path}") from exc
     return result.stdout if result.returncode == 0 else None
 
 

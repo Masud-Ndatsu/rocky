@@ -285,3 +285,53 @@ def test_extra_root_label_clash(projects_root, tmp_path):
         (base / "work" / "app").mkdir(parents=True)
     save_extra_roots([other])
     assert projects.all_projects() == ["win/work/app", "work/app"]
+
+
+def test_ignore_list(projects_root, capsys):
+    from rocky import projects
+
+    for name in ("keep", "skip"):
+        (projects_root / "work" / name).mkdir(parents=True)
+        (projects_root / "work" / name / "package.json").write_text("{}")
+    assert main(["ignore"]) == 0
+    assert "nothing ignored" in capsys.readouterr().out
+    assert main(["ignore", "add", "work/skip"]) == 0
+    assert projects.all_projects() == ["work/keep"]
+    assert main(["ignore", "add", "work/skip"]) == 1
+    assert main(["ignore", "rm", "nope"]) == 1
+    # roots survive an ignore edit, and a bare folder name also matches
+    other = projects_root.parent / "elsewhere"
+    (other / "work" / "keep2").mkdir(parents=True)
+    assert main(["root", "add", str(other)]) == 0
+    assert main(["ignore", "add", "keep2"]) == 0
+    assert projects.all_projects() == ["work/keep"]
+    assert main(["root"]) == 0 and str(other) in capsys.readouterr().out
+    assert main(["ignore", "rm", "work/skip"]) == 0
+    assert projects.all_projects() == ["work/keep", "work/skip"]
+
+
+def test_git_timeout(tmp_path, monkeypatch):
+    import subprocess
+
+    from rocky.commands import status
+    from rocky.util import GitTimeout, git
+
+    make_repo(tmp_path / "repo", {"a": "1"})
+
+    def slow(*args, **kwargs):
+        raise subprocess.TimeoutExpired(args[0], 1)
+
+    monkeypatch.setattr(subprocess, "run", slow)
+    with pytest.raises(GitTimeout):
+        git(tmp_path / "repo", "status", timeout=1)
+    st, _ = status.inspect(tmp_path / "repo", timeout=1)
+    assert st is not None and st.timed_out
+    assert "timed out" in status.flags(st, True)[0]
+
+
+def test_status_runs_in_parallel_and_keeps_order(projects_root, capsys):
+    for name in ("b-proj", "a-proj", "c-proj"):
+        make_repo(projects_root / "work" / name, {"f": "1"})
+    assert main(["status"]) == 0
+    lines = capsys.readouterr().out.strip().splitlines()
+    assert [line.split()[0] for line in lines] == ["work/a-proj", "work/b-proj", "work/c-proj"]

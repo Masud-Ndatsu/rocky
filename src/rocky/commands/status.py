@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
 from rocky import projects, todos
-from rocky.util import git, paint, projects_root
+from rocky.util import GitTimeout, git, paint, projects_root
+
+GIT_TIMEOUT = 20  # seconds per git call in the dashboard (repos on /mnt drives can be very slow)
+WORKERS = 8
 
 NAME = "status"
 ALIASES = ("st",)
@@ -29,6 +33,7 @@ class Status:
     behind: int = 0
     changed: int = 0
     untracked: int = 0
+    timed_out: bool = False
 
 
 def parse_status(text: str) -> Status:
@@ -50,6 +55,8 @@ def parse_status(text: str) -> Status:
 
 
 def flags(st: Status, has_remote: bool) -> list[str]:
+    if st.timed_out:
+        return [f"timed out after {GIT_TIMEOUT}s (slow drive; try: rocky status <project>)"]
     out = []
     if st.changed:
         out.append(f"~{st.changed} changed")
@@ -64,12 +71,18 @@ def flags(st: Status, has_remote: bool) -> list[str]:
     return out
 
 
-def inspect(path: Path) -> tuple[Status | None, bool]:
-    """(status, has_remote); status is None when the folder is not a git repo."""
-    text = git(path, "status", "--porcelain=v2", "--branch")
-    if text is None or not (path / ".git").exists():
+def inspect(path: Path, timeout: float | None = None) -> tuple[Status | None, bool]:
+    """(status, has_remote); status is None when the folder is not a git repo. With a timeout,
+    a git call that takes too long gives Status(timed_out=True)."""
+    if not (path / ".git").exists():
         return None, False
-    return parse_status(text), bool((git(path, "remote") or "").strip())
+    try:
+        text = git(path, "status", "--porcelain=v2", "--branch", timeout=timeout)
+        if text is None:
+            return None, False
+        return parse_status(text), bool((git(path, "remote", timeout=timeout) or "").strip())
+    except GitTimeout:
+        return Status(timed_out=True), False
 
 
 def show_one(path: Path) -> None:
@@ -92,25 +105,38 @@ def show_one(path: Path) -> None:
     print(f"  todos    {open_todos} open")
 
 
+def summarize(path: Path) -> tuple[str, str, str, int, str, list[str]]:
+    """One dashboard row: (label, branch, last commit date, open todos, state, problems)."""
+    st, has_remote = inspect(path, GIT_TIMEOUT)
+    if st is None:
+        problems, state = ["no git"], "no git"
+    else:
+        problems = flags(st, has_remote)
+        state = ", ".join(problems) or ("clean" if has_remote else "clean (local only)")
+    last = "-"
+    if st is not None and not st.timed_out:
+        try:
+            last = (git(path, "log", "-1", "--format=%cs", timeout=GIT_TIMEOUT) or "-").strip()
+        except GitTimeout:
+            pass
+    return (
+        projects.label(path),
+        st.branch if st else "-",
+        last,
+        todos.open_count(path),
+        state,
+        problems,
+    )
+
+
 def run(args: argparse.Namespace) -> int:
     if args.project:
         show_one(projects.find(args.project))
         return 0
 
-    paths = projects.project_paths()
-    rows = []
-    for path in paths:
-        st, has_remote = inspect(path)
-        if st is None:
-            problems, state = ["no git"], "no git"
-        else:
-            problems = flags(st, has_remote)
-            state = ", ".join(problems) or ("clean" if has_remote else "clean (local only)")
-        if args.dirty and not problems:
-            continue
-        branch = st.branch if st else "-"
-        last = (git(path, "log", "-1", "--format=%cs") or "-").strip() if st else "-"
-        rows.append((projects.label(path), branch, last, todos.open_count(path), state, problems))
+    with ThreadPoolExecutor(WORKERS) as pool:
+        collected = list(pool.map(summarize, projects.project_paths()))
+    rows = [row for row in collected if not args.dirty or row[5]]
 
     if not rows:
         print("all clear" if args.dirty else f"no projects under {projects_root()}")

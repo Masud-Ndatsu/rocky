@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from rocky.util import RockyError, project_roots, projects_root
+from rocky.util import RockyError, ignored_projects, project_roots, projects_root
 
 MARKERS = ("package.json", "pyproject.toml", "go.mod", "Cargo.toml", "compose.yaml")
 
@@ -26,23 +26,26 @@ def _scan(root: Path) -> list[Path]:
     return found
 
 
+def is_ignored(label_: str, ignore: list[str]) -> bool:
+    return label_ in ignore or label_.rsplit("/", 1)[-1] in ignore
+
+
 def project_paths() -> list[Path]:
-    """Every project under every root. Layout: <category>/<project>, or
+    """Every project under every root, minus ignored ones. Layout: <category>/<project>, or
     <category>/<group>/<project> where a group is a folder that is not itself a project but
     contains some."""
-    found = []
-    for root in project_roots():
-        if root.is_dir():
-            found += _scan(root)
-    return found
+    return list(_labels().values())
 
 
 def _labels() -> dict[str, Path]:
     """label -> path. Labels are relative to the root; a clash gets the root's name prefixed."""
+    ignore = ignored_projects()
     labels: dict[str, Path] = {}
     for root in project_roots():
         for path in _scan(root) if root.is_dir() else []:
             name = path.relative_to(root).as_posix()
+            if is_ignored(name, ignore):
+                continue
             if name in labels:
                 name = f"{root.name}/{name}"
             labels[name] = path
