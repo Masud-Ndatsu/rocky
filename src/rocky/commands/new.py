@@ -15,7 +15,8 @@ HELP = "create a project (monolith | monorepo | microservices)"
 
 EPILOG = """\
 architectures:
-  monolith       one app. Stacks: next (Next.js), api (Node+TS), py (uv), go
+  monolith       one app. Stacks: next (Next.js), api (Node+TS), nest (NestJS), py (uv), go,
+                 expo (React Native mobile app)
   monorepo       pnpm workspace + Turborepo: apps/web, apps/api, apps/worker
   microservices  services/<name>/ each standalone (api | go | py) + Dockerfile,
                  all wired in docker-compose.yaml (ports 3001, 3002, ...)
@@ -37,7 +38,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
         "-g", "--group", help="put it in a group folder: <category>/<group>/<name> (e.g. Intera)"
     )
     parser.add_argument("-a", "--arch", choices=ARCHS, help="default: monolith")
-    parser.add_argument("-t", "--type", dest="stack", help="stack: next api py go")
+    parser.add_argument("-t", "--type", dest="stack", help="stack: next api nest py go expo")
     parser.add_argument("--pm", choices=PMS, help="package manager (monolith next/api only)")
     parser.add_argument("--apps", help="monorepo apps, comma-separated: web,api,worker")
     parser.add_argument("--services", help="microservice names, comma-separated")
@@ -101,11 +102,13 @@ def build_spec(args: argparse.Namespace) -> Spec:
                     [
                         "next  Next.js (TS, Tailwind, App Router)",
                         "api   Node + TypeScript API",
+                        "nest  NestJS API",
+                        "expo  Expo (React Native) mobile app",
                         "py    Python with uv",
                         "go    Go module",
                     ],
                 )
-            if not pm and stack in ("next", "api"):
+            if not pm and stack in ("next", "api", "nest"):
                 available = ["pnpm"] + [p for p in ("npm", "yarn", "bun") if have(p)]
                 pm = choose("package manager", available)
         elif arch == "monorepo" and not apps:

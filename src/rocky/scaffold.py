@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 from rocky.spec import Spec
@@ -280,8 +281,13 @@ def env_example(spec: Spec) -> str:
         ]
     if spec.redis:
         lines += ["REDIS_PORT=6379", "REDIS_URL=redis://localhost:6379"]
-    if spec.arch == "monolith" and spec.stack == "api":
+    if spec.arch == "monolith" and spec.stack in ("api", "nest"):
         lines.append("PORT=3000")
+    if spec.arch == "monolith" and spec.stack == "expo":
+        lines.append(
+            "# Only EXPO_PUBLIC_* values are bundled into the app (public). No secrets here."
+        )
+        lines.append("EXPO_PUBLIC_API_URL=http://localhost:3000")
     return "\n".join(lines) + "\n"
 
 
@@ -346,12 +352,16 @@ def doc_info(spec: Spec) -> dict[str, str]:
             dev, checks = f"{r} dev", f"{r} lint && {r} build"
         elif spec.stack == "api":
             dev, checks = f"{r} dev", f"{r} check-types"
+        elif spec.stack == "nest":
+            dev, checks = f"{r} start:dev", f"{r} lint && {r} test && {r} build"
+        elif spec.stack == "expo":
+            dev, checks = "npx expo start", "npm run lint"
         elif spec.stack == "py":
             dev, checks = "uv run main.py", "uv run ruff check . && uv run pytest"
         else:
             dev, checks = "go run .", "go vet ./... && go test ./..."
         layout = "single app"
-        label = {"py": "uv", "go": "go modules"}.get(spec.stack, spec.pm)
+        label = {"py": "uv", "go": "go modules", "expo": "npm"}.get(spec.stack, spec.pm)
     elif spec.arch == "monorepo":
         dev, checks = "pnpm dev", "pnpm lint && pnpm check-types && pnpm test"
         layout = (
@@ -444,6 +454,19 @@ def scaffold_monolith(spec: Spec) -> None:
             ],
             cwd=root.parent,
         )  # fmt: skip
+    elif spec.stack == "nest":
+        info("nest new")
+        run(
+            [
+                *dlx(spec.pm), "@nestjs/cli@latest", "new", spec.name,
+                "--package-manager", spec.pm, "--skip-git", "--strict",
+            ],
+            cwd=root.parent,
+        )  # fmt: skip
+    elif spec.stack == "expo":
+        info("create-expo-app")
+        run(["npx", "--yes", "create-expo-app@latest", spec.name, "--yes"], cwd=root.parent)
+        shutil.rmtree(root / ".git", ignore_errors=True)  # rocky makes the initial commit itself
     elif spec.stack == "api":
         node_app(spec, root, spec.name, "api", standalone=True)
         info(f"{spec.pm}: add typescript tsx @types/node")

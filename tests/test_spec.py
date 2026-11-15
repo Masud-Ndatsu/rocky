@@ -92,3 +92,21 @@ def test_workspace_yaml_allows_web_builds_only_with_web():
     assert "sharp: true" in workspace_yaml(Spec(name="x", arch="monorepo", apps=["web", "api"]))
     assert "sharp" not in workspace_yaml(Spec(name="x", arch="monorepo", apps=["api"]))
     assert "esbuild: true" in workspace_yaml(Spec(name="x", arch="monorepo", apps=["api"]))
+
+
+def test_nest_and_expo_stacks():
+    from rocky import scaffold
+    from rocky.spec import Spec
+
+    nest = Spec(name="chenji-api", category="work", stack="nest", pg=True)
+    nest.validate()
+    assert nest.required_tools() == ["git", "pnpm", "node"]
+    assert "PORT=3000" in scaffold.env_example(nest)
+    info = scaffold.doc_info(nest)
+    assert info["dev"] == "pnpm start:dev" and "pnpm test" in info["checks"]
+
+    expo = Spec(name="chenji-app", category="work", stack="expo")
+    expo.validate()
+    assert expo.required_tools() == ["git", "npx", "node"]
+    assert "EXPO_PUBLIC_API_URL" in scaffold.env_example(expo)
+    assert scaffold.doc_info(expo)["label"] == "npm"

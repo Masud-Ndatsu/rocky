@@ -10,7 +10,7 @@ from rocky.projects import is_project
 from rocky.util import CATEGORIES, RockyError, projects_root
 
 ARCHS = ("monolith", "monorepo", "microservices")
-STACKS = ("next", "api", "py", "go")  # monolith stacks
+STACKS = ("next", "api", "nest", "py", "go", "expo")  # monolith stacks
 SERVICE_STACKS = ("api", "go", "py")  # microservice stacks
 APPS = ("web", "api", "worker")  # monorepo apps
 PMS = ("pnpm", "npm", "yarn", "bun")
@@ -46,8 +46,8 @@ class Spec:
 
     @property
     def node_pm(self) -> bool:
-        """True when a JS package manager choice applies (monolith next/api)."""
-        return self.arch == "monolith" and self.stack in ("next", "api")
+        """True when a JS package manager choice applies (monolith next/api/nest)."""
+        return self.arch == "monolith" and self.stack in ("next", "api", "nest")
 
     def validate(self) -> None:
         if not NAME_RE.match(self.name):
@@ -102,12 +102,23 @@ class Spec:
     def required_tools(self) -> list[str]:
         tools = ["git"]
         if self.arch == "monolith":
-            tools.append({"next": self.pm, "api": self.pm, "py": "uv", "go": "go"}[self.stack])
+            tools.append(
+                {
+                    "next": self.pm,
+                    "api": self.pm,
+                    "nest": self.pm,
+                    "py": "uv",
+                    "go": "go",
+                    "expo": "npx",
+                }[self.stack]
+            )
         elif self.arch == "monorepo":
             tools += ["pnpm", "node"]
         else:
             tools.append({"api": "pnpm", "go": "go", "py": "uv"}[self.stack])
-        if "node" not in tools and (self.stack in ("next", "api") or self.arch == "monorepo"):
+        if "node" not in tools and (
+            self.stack in ("next", "api", "nest", "expo") or self.arch == "monorepo"
+        ):
             tools.append("node")
         if self.gh:
             tools.append("gh")
