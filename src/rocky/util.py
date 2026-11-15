@@ -116,12 +116,24 @@ class GitTimeout(RockyError):
     """A git call took longer than its time limit (typically a repo on a slow /mnt drive)."""
 
 
+def windows_path(path: Path) -> str | None:
+    """/mnt/c/Users/HP -> C:\\Users\\HP (None if `path` is not on a Windows drive)."""
+    parts = path.parts
+    if len(parts) < 3 or parts[1] != "mnt" or len(parts[2]) != 1:
+        return None
+    return f"{parts[2].upper()}:\\" + "\\".join(parts[3:])
+
+
 def git(path: Path, *args: str, timeout: float | None = None) -> str | None:
     """stdout of `git -C path args`, or None if git fails (not a repo, no upstream, ...).
+    Repos on Windows drives use Windows git.exe: it is much faster there and applies the same
+    line-ending rules as your Windows tools (Linux git reports every CRLF file as changed).
     Raises GitTimeout if `timeout` seconds pass."""
+    win = windows_path(path)
+    exe, where = ("git.exe", win) if win and have("git.exe") else ("git", str(path))
     try:
         result = subprocess.run(
-            ["git", "-C", str(path), *args],
+            [exe, "-C", where, *args],
             capture_output=True,
             text=True,
             check=False,

@@ -335,3 +335,14 @@ def test_status_runs_in_parallel_and_keeps_order(projects_root, capsys):
     assert main(["status"]) == 0
     lines = capsys.readouterr().out.strip().splitlines()
     assert [line.split()[0] for line in lines] == ["work/a-proj", "work/b-proj", "work/c-proj"]
+
+
+def test_windows_path():
+    from pathlib import Path
+
+    from rocky.util import windows_path
+
+    assert windows_path(Path("/mnt/c/Users/HP/Projects/x")) == "C:\\Users\\HP\\Projects\\x"
+    assert windows_path(Path("/mnt/d/a")) == "D:\\a"
+    assert windows_path(Path("/home/hp/projects")) is None
+    assert windows_path(Path("/mnt/wsl/x")) is None
