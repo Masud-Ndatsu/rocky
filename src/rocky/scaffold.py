@@ -576,6 +576,9 @@ def write_common_files(spec: Spec) -> None:
     if existing is None or "!.env.example" not in existing.splitlines():
         # Secrets rules go last so they win over anything create-next-app wrote.
         write(gitignore, (existing if existing is not None else BASE_GITIGNORE) + SECRETS_GITIGNORE)
+    current = gitignore.read_text()
+    if "*.tsbuildinfo" not in current.splitlines():
+        write(gitignore, current.rstrip("\n") + "\n\n# TypeScript build info\n*.tsbuildinfo\n")
     write_if_missing(root / ".env.example", env_example(spec))
     write_if_missing(root / ".editorconfig", EDITORCONFIG)
     text = compose(spec)
