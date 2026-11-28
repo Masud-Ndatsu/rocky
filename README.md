@@ -41,3 +41,7 @@ Create `src/rocky/commands/<name>.py` defining `NAME`, `HELP`, optional `ALIASES
 - `commands/` one module per command
 
 `PROJECTS_ROOT` overrides `~/projects`. Generated projects always ignore `.env` and keep `.env.example`.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
